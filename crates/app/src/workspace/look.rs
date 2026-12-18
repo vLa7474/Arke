@@ -34,6 +34,11 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
     theme::set_dark_gray(look.dark_shade == crate::settings::DarkShade::Gray);
     theme::set_sidebar_collapsed(look.sidebar_collapsed);
     theme::set_accent(accent);
+    // The folder icons' color, from the hue of the user's own.
+    theme::set_folder_color(match look.folder_color {
+        crate::settings::FolderColor::Arke => None,
+        crate::settings::FolderColor::Color(color) => Some(color),
+    });
     theme::set_tint(match look.tint {
         crate::settings::Tint::None
         | crate::settings::Tint::Paper

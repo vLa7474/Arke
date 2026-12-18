@@ -585,6 +585,16 @@ pub(super) static ROWS: &[Row] = &[
     .holds(plain!(accent, |s| Cow::Owned(appearance::accent_label(
         s.accent
     )))),
+    Row::new(
+        (P::Appearance, G::Colors, 35),
+        "folder-color",
+        "settings.folder_color",
+        appearance::folder_color,
+    )
+    .words(&["folder icons", "colour"])
+    .holds(plain!(folder_color, |s| Cow::Owned(
+        appearance::folder_color_label(s.folder_color)
+    ))),
     // The window background: the material (Windows 11), and the tint as its line, or the card's
     // own row where there is no material.
     Row::new(

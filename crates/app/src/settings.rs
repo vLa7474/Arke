@@ -299,6 +299,36 @@ impl From<Accent> for String {
     }
 }
 
+/// Color of the folder icons. Stored as a string: `"arke"` (the amber they come in) or
+/// `"#rrggbb"` (its hue is used; lightness and chroma stay the design's, see
+/// `theme::set_folder_color`). A version that doesn't know a value reads it as `"arke"`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
+pub(crate) enum FolderColor {
+    #[default]
+    Arke,
+    /// 0xRRGGBB
+    Color(u32),
+}
+
+impl From<String> for FolderColor {
+    fn from(text: String) -> Self {
+        match text.trim().to_ascii_lowercase().as_str() {
+            "arke" => Self::Arke,
+            other => Accent::parse_hex(other).map_or(Self::Arke, Self::Color),
+        }
+    }
+}
+
+impl From<FolderColor> for String {
+    fn from(color: FolderColor) -> Self {
+        match color {
+            FolderColor::Arke => "arke".into(),
+            FolderColor::Color(color) => Accent::hex(color).to_ascii_lowercase(),
+        }
+    }
+}
+
 /// Tint applied to the frame (sidebar, top bar). Stored as a string: `"none"` (neutral gray),
 /// `"accent"` (follow accent), `"paper"` (the file list's color, #576), `"white"` (the frame
 /// untinted, the file list opaque white in the light theme) or `"#rrggbb"`. A version that doesn't
@@ -1025,6 +1055,8 @@ pub(crate) struct Settings {
     /// The layout editor has shown, once, the tip on how it works (`workspace/edit_layout.rs`).
     pub(crate) layout_tip_seen: bool,
     pub(crate) accent: Accent,
+    /// Color of the folder icons.
+    pub(crate) folder_color: FolderColor,
     pub(crate) tint: Tint,
     /// Stored as `mica` plus `backdrop: "acrylic"` for Acrylic, see [`downgrade_material`].
     pub(crate) material: Material,
@@ -1308,6 +1340,7 @@ impl Default for Settings {
             favorite_files: Vec::new(),
             theme: ThemeMode::default(),
             accent: Accent::default(),
+            folder_color: FolderColor::default(),
             tint: Tint::default(),
             material: Material::default(),
             dark_shade: DarkShade::default(),
@@ -3412,6 +3445,42 @@ mod tests {
         // A corrupt file does not panic.
         std::fs::write(&path, b"{not json").unwrap();
         assert_eq!(load(&path), None);
+    }
+
+    /// The folder color saves as a string like the accent: `arke` for the amber, lowercase
+    /// `#rrggbb` for a color of the user's own. Shorthand and mixed case read, and anything
+    /// unknown falls back to the amber.
+    #[test]
+    fn folder_color_saves_as_a_string() {
+        let tmp_dir = tempfile::tempdir().unwrap();
+        let path = tmp_dir.path().join("settings.json");
+        let s = Settings {
+            folder_color: FolderColor::Color(0x5b_5fc7),
+            ..Settings::default()
+        };
+        save(&path, &s).unwrap();
+        assert_eq!(
+            load(&path).unwrap().folder_color,
+            FolderColor::Color(0x5b5fc7)
+        );
+        let saved = std::fs::read_to_string(&path).unwrap();
+        assert!(saved.contains(r##""folder_color": "#5b5fc7""##), "{saved}");
+        for (text, want) in [
+            ("#5B5FC7", FolderColor::Color(0x5b5fc7)),
+            ("0078d4", FolderColor::Color(0x0078d4)),
+            ("#0af", FolderColor::Color(0x00aaff)),
+            ("arke", FolderColor::Arke),
+            ("custom", FolderColor::Arke),
+            ("#12345", FolderColor::Arke),
+        ] {
+            let read: Settings =
+                serde_json::from_str(&format!(r#"{{"folder_color":"{text}"}}"#)).unwrap();
+            assert_eq!(read.folder_color, want, "{text}");
+            let saved: String = want.into();
+            assert_eq!(FolderColor::from(saved.clone()), want, "{saved}");
+        }
+        assert_eq!(String::from(FolderColor::Arke), "arke");
+        assert_eq!(String::from(FolderColor::Color(0x5b5fc7)), "#5b5fc7");
     }
 
     #[test]

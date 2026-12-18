@@ -1,5 +1,5 @@
-//! The picture tiles of the theme choice, the accent's round swatches, and the radio group they
-//! sit in; the setup guide draws the same theme tiles (`welcome.rs`).
+//! The picture tiles of the theme choice, the accent's and the folder color's round swatches,
+//! and the radio group they sit in; the setup guide draws the same theme tiles (`welcome.rs`).
 
 use std::borrow::Cow;
 use std::rc::Rc;
@@ -434,8 +434,8 @@ pub(super) fn swatch_ring(picked: bool, dot: AnyElement) -> gpui::Div {
         .child(dot)
 }
 
-/// A round swatch of a color choice (the accent's): `fill` inside a hairline, the picked one
-/// ringed. Its name is its tooltip and what a screen reader reads; while its group has the
+/// A round swatch of a color choice (accent, folder color): `fill` inside a hairline, the picked
+/// one ringed. Its name is its tooltip and what a screen reader reads; while its group has the
 /// keyboard the picked one is read as focused, and by keyboard it shows a second ring outside.
 pub(super) fn swatch(
     id: (&'static str, usize),

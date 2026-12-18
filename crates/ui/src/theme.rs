@@ -2014,24 +2014,122 @@ pub fn elev_thumb() -> Vec<BoxShadow> {
 
 // --- File icons ---
 
-/// Two-tone folder colors (same in both themes).
-pub fn folder_colors() -> (Rgba, Rgba) {
-    static C: OnceLock<(Rgba, Rgba)> = OnceLock::new();
-    *C.get_or_init(|| (oklch(0.74, 0.14, 75.), oklch(0.85, 0.14, 87.)))
+// --- Folder color ---
+
+/// Not set ([`FOLDER`]); the folders keep the design's amber.
+const NO_FOLDER: u32 = u32::MAX;
+/// The folder colors in draw order, as packed `Rgba` bits ([`pack`]): the small icon's back and
+/// front, then the large art's back panel and lip. Set by [`set_folder_color`].
+static FOLDER: [AtomicU32; 4] = [
+    AtomicU32::new(NO_FOLDER),
+    AtomicU32::new(NO_FOLDER),
+    AtomicU32::new(NO_FOLDER),
+    AtomicU32::new(NO_FOLDER),
+];
+
+/// The design's folder colors, the amber. Lightness and chroma are the icons' own in both themes;
+/// only the hue moves with the user's choice, so the icons keep their depth and the glyphs on the
+/// front keep reading. The front flap and the lip are a little more yellow than the back panel,
+/// so the two parts still stand off each other at one hue.
+const FOLDER_DESIGN: [(f32, f32, f32); 4] = [
+    (0.74, 0.14, 75.),
+    (0.85, 0.14, 87.),
+    (0.72, 0.14, 72.),
+    (0.92, 0.09, 92.),
+];
+
+/// The design's folder colors (see [`FOLDER_DESIGN`]), computed once for the folders not set to
+/// a color of the user's own.
+fn folder_amber() -> &'static [Rgba; 4] {
+    static AMBER: OnceLock<[Rgba; 4]> = OnceLock::new();
+    AMBER.get_or_init(|| FOLDER_DESIGN.map(|(l, c, h)| oklch(l, c, h)))
 }
 
-/// Large folder art (grid, preview), same in both themes: the back panel a little deeper than the
-/// small icon's so the front flap stands off it, the paper peeking out between them, and the lit
-/// top edge of the front flap.
-pub fn folder_depth_colors() -> (Rgba, Rgba, Rgba) {
-    static C: OnceLock<(Rgba, Rgba, Rgba)> = OnceLock::new();
-    *C.get_or_init(|| {
-        (
-            oklch(0.72, 0.14, 72.),
-            page_colors().0,
-            oklch(0.92, 0.09, 92.),
-        )
+/// The folder colors in draw order for a user color's hue: the design's lightness, chroma and
+/// offset from the amber hue, all at the user color's hue. `None` is the amber as designed.
+fn folder_colors_for(color: Option<u32>) -> [Rgba; 4] {
+    match color {
+        None => *folder_amber(),
+        Some(color) => {
+            let hue = folder_hue(color);
+            FOLDER_DESIGN.map(|(l, c, h)| in_gamut(l, c, h - FOLDER_HUE + hue))
+        }
+    }
+}
+
+/// The folder colors in draw order (see [`FOLDER_DESIGN`]), the user's hue applied.
+fn folder() -> [Rgba; 4] {
+    std::array::from_fn(|at| match FOLDER[at].load(Ordering::Relaxed) {
+        NO_FOLDER => folder_amber()[at],
+        bits => hex(bits),
     })
+}
+
+/// Two-tone folder colors (same in both themes).
+pub fn folder_colors() -> (Rgba, Rgba) {
+    let [back, front, ..] = folder();
+    (back, front)
+}
+
+/// Large folder art (grid, preview): the back panel a little deeper than the small icon's so the
+/// front flap stands off it, the paper peeking out between them, and the lit top edge of the
+/// front flap. The paper follows the theme; the rest the user's folder hue ([`set_folder_color`]).
+pub fn folder_depth_colors() -> (Rgba, Rgba, Rgba) {
+    let [.., deep, lip] = folder();
+    (deep, page_colors().0, lip)
+}
+
+/// Sets the folder color from a user color's hue (`None` restores the amber). Lightness and
+/// chroma stay the design's ([`FOLDER_DESIGN`]), in both themes; a color with hardly any chroma
+/// (a gray, black, white) has no hue of its own and gets the amber's. Returns whether it changed;
+/// windows must repaint if so.
+pub fn set_folder_color(color: Option<u32>) -> bool {
+    let values = color.map_or([NO_FOLDER; 4], |color| {
+        folder_colors_for(Some(color)).map(pack)
+    });
+    let mut changed = false;
+    for (slot, value) in FOLDER.iter().zip(values) {
+        changed |= slot.swap(value, Ordering::Relaxed) != value;
+    }
+    if changed {
+        LOOK.fetch_add(1, Ordering::Relaxed);
+    }
+    changed
+}
+
+/// The default folder hue (the amber's), for a color with no hue of its own.
+const FOLDER_HUE: f32 = 75.;
+
+/// The hue a user color gives the folders: its own, or the amber's for one with hardly any chroma.
+fn folder_hue(color: u32) -> f32 {
+    let (_, c, h) = to_oklch(hex(color & 0x00ff_ffff));
+    if c >= 0.03 { h } else { FOLDER_HUE }
+}
+
+/// Swatches for the folder color setting, beside the amber the folders come in: the accent
+/// presets with a hue of their own, so no amber (the default's own) and no graphite (nearly no
+/// hue). Names are locale key suffixes, shared with [`ACCENT_PRESETS`], which the colors come
+/// from too.
+pub const FOLDER_PRESETS: [(&str, u32); 7] = [
+    ACCENT_PRESETS[0], // blue
+    ACCENT_PRESETS[1], // indigo
+    ACCENT_PRESETS[2], // purple
+    ACCENT_PRESETS[3], // pink
+    ACCENT_PRESETS[4], // red
+    ACCENT_PRESETS[6], // green
+    ACCENT_PRESETS[7], // teal
+];
+
+/// A folder front flap's color for a user color's hue: what the folder color setting's swatches
+/// show, so a swatch reads as the folder it stands for.
+pub fn folder_color_preview(color: u32) -> Rgba {
+    let (l, c, h) = FOLDER_DESIGN[1];
+    in_gamut(l, c, h - FOLDER_HUE + folder_hue(color))
+}
+
+/// The folders' own front flap color (the amber), for the settings swatch of the default.
+pub fn folder_color_default() -> Rgba {
+    folder_amber()[1]
 }
 
 /// Line and soft fill of a colored place icon (known folders, OneDrive, drives) in the sidebar
@@ -2054,8 +2152,9 @@ const FOLDER_GLYPH_L: f32 = 0.5;
 
 /// Color of the glyph a known folder (Desktop, Downloads...) wears on the folder's front in the
 /// file list (#915), by its place icon ([`Icon::KfDesktop`]...): the place's hue from
-/// [`place_tint`], so the list and the sidebar agree. The folder is the same amber in both themes
-/// ([`folder_colors`]), so the glyph is too. `None` for an icon with no glyph.
+/// [`place_tint`], so the list and the sidebar agree. The folder front is the same in both themes
+/// ([`folder_colors`]) and keeps its lightness and chroma at any hue ([`set_folder_color`]), so
+/// the glyph is too. `None` for an icon with no glyph.
 pub fn folder_glyph_color(icon: Icon) -> Option<Rgba> {
     icon.folder_glyph()?;
     let (hue, chroma) = place_hue(icon)?;
@@ -2236,9 +2335,98 @@ mod tests {
         assert!(place_tint_in(Icon::Copy, &LIGHT, false).is_none());
     }
 
-    /// The known folders' glyphs on the folder in the file list (#915) read as graphics (3:1)
-    /// on the folder's front, small and large, which is the same in both themes; no two share a
-    /// color; and only those six places have one.
+    /// The folder presets are the accent presets with a hue of their own: no amber (the folder
+    /// default) and no graphite (nearly no hue).
+    #[test]
+    fn folder_presets_are_the_accent_presets_without_amber_and_graphite() {
+        let expected: Vec<_> = ACCENT_PRESETS
+            .iter()
+            .filter(|&&(name, _)| !matches!(name, "amber" | "graphite"))
+            .copied()
+            .collect();
+        assert_eq!(FOLDER_PRESETS.as_slice(), expected.as_slice());
+    }
+
+    /// The user's folder color moves every part's hue and keeps the design's lightness and chroma,
+    /// and the settings preview shows the front flap the folders get at that color.
+    #[test]
+    fn folder_color_follows_the_setting() {
+        let mut colors: Vec<u32> = FOLDER_PRESETS.iter().map(|&(_, color)| color).collect();
+        colors.extend((0..36).map(|i| accent_from_hue(i as f32 * 10.)));
+        colors.extend([0x000000, 0xffffff, 0x808080]);
+        for rgb in colors {
+            let [back, front, deep, lip] = folder_colors_for(Some(rgb));
+            let (_, chroma, hue) = to_oklch(hex(rgb));
+            let hue = if chroma >= 0.03 { hue } else { FOLDER_HUE };
+            for (part, color, (l, c, offset)) in [
+                ("back", back, (FOLDER_DESIGN[0].0, FOLDER_DESIGN[0].1, 0.)),
+                (
+                    "front",
+                    front,
+                    (FOLDER_DESIGN[1].0, FOLDER_DESIGN[1].1, 12.),
+                ),
+                ("deep", deep, (FOLDER_DESIGN[2].0, FOLDER_DESIGN[2].1, -3.)),
+                ("lip", lip, (FOLDER_DESIGN[3].0, FOLDER_DESIGN[3].1, 17.)),
+            ] {
+                let (got_l, got_c, got_h) = to_oklch(color);
+                assert!(
+                    (got_l - l).abs() < 0.01,
+                    "{rgb:06x} {part} lightness {got_l}"
+                );
+                assert!(got_c <= c + 0.01, "{rgb:06x} {part} chroma {got_c} > {c}");
+                let want_h = (hue + offset).rem_euclid(360.);
+                let diff = (got_h - want_h).abs().min(360. - (got_h - want_h).abs());
+                assert!(diff < 1.5, "{rgb:06x} {part} hue {got_h}, want {want_h}");
+            }
+            assert_eq!(
+                pack(folder_color_preview(rgb)),
+                pack(front),
+                "{rgb:06x} preview is the front flap"
+            );
+        }
+        assert_eq!(
+            pack(folder_color_default()),
+            pack(folder_colors_for(None)[1])
+        );
+        let [back, front, ..] = folder_colors_for(None);
+        assert!((to_oklch(back).2 - 75.).abs() < 0.5, "amber back hue");
+        assert!((to_oklch(front).2 - 87.).abs() < 0.5, "amber front hue");
+    }
+
+    /// Setting the folder color updates the global colors and bumps the look version, and a
+    /// reset brings the amber back.
+    #[test]
+    fn set_folder_color_updates_the_theme_and_repaints() {
+        set_folder_color(None);
+        let before = look();
+        assert!(!set_folder_color(None), "already the amber");
+        assert_eq!(look(), before);
+        assert!(set_folder_color(Some(0x0078d4)));
+        assert!(look() > before, "a change repaints the windows");
+        assert!(!set_folder_color(Some(0x0078d4)), "same color, no change");
+        let [back, front, ..] = folder();
+        let [want_back, want_front, ..] = folder_colors_for(Some(0x0078d4));
+        assert_eq!(pack(back), pack(want_back));
+        assert_eq!(pack(front), pack(want_front));
+        let (deep, paper, lip) = folder_depth_colors();
+        let [_, _, want_deep, want_lip] = folder_colors_for(Some(0x0078d4));
+        assert_eq!(pack(deep), pack(want_deep));
+        assert_eq!(paper, page_colors().0);
+        assert_eq!(pack(lip), pack(want_lip));
+        let before_reset = look();
+        assert!(set_folder_color(None));
+        assert!(look() > before_reset);
+        let [back, front, ..] = folder();
+        let [want_back, want_front, ..] = folder_colors_for(None);
+        assert_eq!(
+            (pack(back), pack(front)),
+            (pack(want_back), pack(want_front))
+        );
+    }
+
+    /// The known folders' glyphs read as graphics (3:1) on the folder's front and lip at every
+    /// folder color, small and large, which is the same in both themes; no two share a color; and
+    /// only those six places have one.
     #[test]
     fn folder_glyphs_read_on_the_folder() {
         let known = [
@@ -2249,17 +2437,34 @@ mod tests {
             Icon::KfMusic,
             Icon::KfVideos,
         ];
-        let (_, front) = folder_colors();
-        let (_, _, lip) = folder_depth_colors();
-        let colors = known.map(|icon| {
+        let mut colors: Vec<u32> = FOLDER_PRESETS.iter().map(|&(_, color)| color).collect();
+        colors.extend((0..36).map(|i| accent_from_hue(i as f32 * 10.)));
+        for rgb in colors {
+            let [_, front, _, lip] = folder_colors_for(Some(rgb));
+            for icon in known {
+                let glyph = folder_glyph_color(icon).expect("a glyph color");
+                for bg in [front, lip] {
+                    assert!(
+                        contrast(glyph, bg) >= 3.0,
+                        "{rgb:06x} {icon:?}: {:.2}",
+                        contrast(glyph, bg)
+                    );
+                }
+            }
+        }
+        let [_, front, _, lip] = folder_colors_for(None);
+        for icon in known {
             let glyph = folder_glyph_color(icon).expect("a glyph color");
             for bg in [front, lip] {
                 assert!(
                     contrast(glyph, bg) >= 3.0,
-                    "{icon:?}: {:.2}",
+                    "amber {icon:?}: {:.2}",
                     contrast(glyph, bg)
                 );
             }
+        }
+        let colors = known.map(|icon| {
+            let glyph = folder_glyph_color(icon).expect("a glyph color");
             pack(glyph)
         });
         let mut unique = colors.to_vec();

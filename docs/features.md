@@ -75,7 +75,7 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   Favorites heading's menu adds back Desktop, Downloads and Windows' other folders, wherever they
   are kept. In a narrow window Settings' categories turn to icons too, and resting the pointer on
   them shows their names.
-- Light, dark and dark gray themes, accent colors, and a background tint or image.
+- Light, dark and dark gray themes, accent and folder colors, and a background tint or image.
 - Interface scale from 80% to 150%, on top of Windows' own scale.
 - A command palette (Ctrl+Shift+P) for every command, and shortcuts you can change. "Invert
   selection" is one of them, without a key until you give it one.

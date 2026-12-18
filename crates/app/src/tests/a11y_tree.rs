@@ -1198,6 +1198,67 @@ fn accent_swatches_and_custom(cx: &mut TestAppContext) {
     );
 }
 
+/// The folder color is a row of round swatches, one keyboard stop: Right picks the next preset,
+/// End and Home the last and the default amber, the picked swatch is read as focused and toggled,
+/// and a change marks the row for reset.
+#[gpui::test]
+fn folder_color_swatches(cx: &mut TestAppContext) {
+    use crate::settings::FolderColor;
+    let (_ws, cx) = window(cx);
+    settings_at(cx, 1);
+    let arke = t!("folder.arke").into_owned();
+    let blue = t!("accent.blue").into_owned();
+    let teal = t!("accent.teal").into_owned();
+    // The accent and folder color rows share the preset names; count the picked swatch.
+    let picked = |t: &Value, name: &str| {
+        nodes(t)
+            .filter(|n| role(n) == "RadioButton" && label(n) == name)
+            .filter(|n| n["aria"]["toggled"] == Value::String("True".into()))
+            .count()
+    };
+    let t = tree(cx);
+    assert_eq!(
+        named_as(&t, "RadioButton", &arke)["aria"]["toggled"],
+        Value::String("True".into())
+    );
+    // The theme's tiles, the dark style, the accent's swatches, its Custom button, then the
+    // folder colors.
+    cx.simulate_keystrokes("tab tab tab tab tab");
+    assert_eq!(focus_desc(&tree(cx)), Some(format!("RadioButton {arke}")));
+    cx.simulate_keystrokes("right");
+    assert_eq!(
+        settings_now(cx).folder_color,
+        FolderColor::Color(crate::theme::FOLDER_PRESETS[0].1),
+        "Right picks the next swatch"
+    );
+    let t = tree(cx);
+    assert_eq!(picked(&t, &blue), 1, "the folder color picks blue");
+    assert_eq!(focus_desc(&t), Some(format!("RadioButton {blue}")));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("modified folder-color").is_some());
+    cx.simulate_keystrokes("end");
+    assert_eq!(
+        settings_now(cx).folder_color,
+        FolderColor::Color(crate::theme::FOLDER_PRESETS[6].1)
+    );
+    let t = tree(cx);
+    assert_eq!(picked(&t, &teal), 1, "End picks teal");
+    assert_eq!(focus_desc(&t), Some(format!("RadioButton {teal}")));
+    cx.simulate_keystrokes("home");
+    assert_eq!(settings_now(cx).folder_color, FolderColor::Arke);
+    let t = tree(cx);
+    assert_eq!(picked(&t, &arke), 1, "Home picks the amber");
+    assert_eq!(picked(&t, &teal), 0);
+    assert_eq!(focus_desc(&t), Some(format!("RadioButton {arke}")));
+    cx.simulate_keystrokes("right");
+    cx.run_until_parked();
+    let reset = t!("settings.reset_row", name = t!("settings.folder_color"));
+    press_as(cx, "Button", &reset);
+    assert_eq!(settings_now(cx).folder_color, FolderColor::Arke);
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("modified folder-color").is_none());
+}
+
 /// A control Tab moves to below the end of the view comes into view (#322).
 #[gpui::test]
 fn tab_brings_the_control_into_view(cx: &mut TestAppContext) {

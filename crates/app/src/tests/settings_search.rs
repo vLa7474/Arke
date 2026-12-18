@@ -229,6 +229,7 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
                 "settings.theme",
                 "settings.dark_style",
                 "settings.accent",
+                "settings.folder_color",
                 "settings.tint",
                 "settings.background",
                 "settings.font",
@@ -365,6 +366,19 @@ fn a_row_is_found_by_its_extra_words(cx: &mut TestAppContext) {
         [(9, t!("settings.external_preview").into_owned())],
         "{found:?}"
     );
+}
+
+/// The folder color row is also found by "folder icons" and by the British "colour".
+#[gpui::test]
+fn folder_color_is_found_by_its_extra_words(cx: &mut TestAppContext) {
+    let (_ws, cx) = settings_window(cx);
+    let want = (1, t!("settings.folder_color").into_owned());
+    for query in ["folder icons", "colour"] {
+        let found = search(cx, query);
+        assert!(found.contains(&want), "{query:?}: {found:?}");
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+    }
 }
 
 /// Enter goes to the hit: its page shows, the box empties, and the row is lit and scrolled into

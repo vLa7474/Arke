@@ -1,7 +1,7 @@
 //! Settings › Appearance: the theme (three tiles and the dark style under them), the accent's
-//! swatches, the window background (material and tint in one card) and the background image,
-//! then the font, the interface's size and the list's density. The page's own state is the
-//! accent and image boxes, the image's thumbnail and the installed fonts.
+//! swatches, the folder color's swatches, the window background (material and tint in one card)
+//! and the background image, then the font, the interface's size and the list's density. The
+//! page's own state is the accent and image boxes, the image's thumbnail and the installed fonts.
 
 use std::borrow::Cow;
 use std::path::PathBuf;
@@ -26,7 +26,7 @@ use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::keynav::KeyStop as _;
 use crate::settings::{
-    Accent, DarkShade, Density, Material, Settings, SettingsStore, ThemeMode, Tint,
+    Accent, DarkShade, Density, FolderColor, Material, Settings, SettingsStore, ThemeMode, Tint,
 };
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
@@ -176,6 +176,76 @@ pub(super) fn accent(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElemen
         Some(accent_label(p.s.accent)),
         accent_body(p, cx),
     )
+}
+
+/// Folder color: a round swatch per color as one radio group. A choice's hue is used; the folders
+/// keep their lightness and chroma (in both themes), so every swatch reads as the folder it stands for.
+pub(super) fn folder_color(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    row_over(
+        Icon::Folder,
+        t!("settings.folder_color"),
+        Some(t!("settings.folder_color_desc")),
+        Some(folder_color_label(p.s.folder_color)),
+        folder_color_body(p, cx),
+    )
+}
+
+/// Name of the current folder color: the swatch name, or the hex value for a color of the user's own.
+pub(super) fn folder_color_label(color: FolderColor) -> String {
+    match color {
+        FolderColor::Arke => t!("folder.arke").into_owned(),
+        FolderColor::Color(color) => theme::FOLDER_PRESETS
+            .iter()
+            .find(|&&(_, preset)| preset == color)
+            .map_or_else(
+                || Accent::hex(color),
+                |&(name, _)| accent_name(name).into_owned(),
+            ),
+    }
+}
+
+/// The folder color's swatches (the amber the folders come in, each preset) as one radio group.
+fn folder_color_body(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    let (page, window) = (p.panel, p.window);
+    let current = p.s.folder_color;
+    let focus = &page.radios[2];
+    let held = held(focus, window);
+    let mut options: Vec<(String, FolderColor, gpui::Background)> = vec![(
+        t!("folder.arke").into_owned(),
+        FolderColor::Arke,
+        theme::folder_color_default().into(),
+    )];
+    options.extend(theme::FOLDER_PRESETS.iter().map(|&(name, color)| {
+        (
+            accent_name(name).into_owned(),
+            FolderColor::Color(color),
+            theme::folder_color_preview(color).into(),
+        )
+    }));
+    let mut picks = Vec::new();
+    let mut at = None;
+    let swatches = options
+        .into_iter()
+        .enumerate()
+        .map(|(ix, (label, color, fill))| {
+            let selected = current == color;
+            if selected {
+                at = Some(ix);
+            }
+            let pick = pick(move |st| st.folder_color = color, held, selected);
+            picks.push(Rc::clone(&pick.0));
+            swatch(("folder-color", ix), label, selected, fill, &pick)
+        })
+        .collect();
+    radio_group(
+        "folder-color-swatches",
+        t!("settings.folder_color"),
+        focus,
+        picks,
+        at,
+        swatches,
+    )
+    .into_any_element()
 }
 
 pub(super) fn background(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {

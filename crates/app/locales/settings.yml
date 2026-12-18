@@ -184,6 +184,42 @@ settings.custom:
   fr: "Personnalisée"
   ko: "사용자 지정"
   th: "กำหนดเอง"
+settings.folder_color:
+  en: Folder color
+  zh-TW: 資料夾顏色
+  zh-CN: 文件夹颜色
+  de: Ordnerfarbe
+  es: Color de las carpetas
+  pt-BR: Cor das pastas
+  ja: フォルダーの色
+  ru: "Цвет папок"
+  fr: "Couleur des dossiers"
+  ko: "폴더 색"
+  th: "สีโฟลเดอร์"
+settings.folder_color_desc:
+  en: "The folder icons across Arke"
+  zh-TW: "Arke 各處的資料夾圖示"
+  zh-CN: "Arke 各处的文件夹图标"
+  de: "Die Ordnersymbole in ganz Arke"
+  es: "Los iconos de carpeta en todo Arke"
+  pt-BR: "Os ícones de pasta em todo o Arke"
+  ja: "Arke 全体のフォルダーアイコン"
+  ru: "Значки папок во всём Arke"
+  fr: "Les icônes de dossier dans tout Arke"
+  ko: "Arke 전체의 폴더 아이콘"
+  th: "ไอคอนโฟลเดอร์ทั่วทั้ง Arke"
+folder.arke:
+  en: Arke amber
+  zh-TW: Arke 琥珀色
+  zh-CN: Arke 琥珀色
+  de: Arke-Bernstein
+  es: Ámbar Arke
+  pt-BR: Âmbar Arke
+  ja: Arke アンバー
+  ru: "Янтарный Arke"
+  fr: "Ambre Arke"
+  ko: "Arke 호박색"
+  th: "เหลืองอำพัน Arke"
 settings.tint:
   en: "Background tint"
   zh-TW: "背景色調"

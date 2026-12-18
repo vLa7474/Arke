@@ -684,7 +684,7 @@ pub(crate) fn folder_with_pictures(pictures: Arc<RenderImage>, size: Pixels) -> 
         .into_any_element()
 }
 
-/// A kind's icon: folders are two amber layers, files a picture of their kind
+/// A kind's icon: folders are two layers, files a picture of their kind
 /// (`crate::file_icons`). Where the file is known, [`entry_icon`] or [`typed_icon`] tell more.
 pub(crate) fn kind_icon(kind: FileKind, size: Pixels) -> AnyElement {
     let layer = |icon: Icon, color: gpui::Rgba| {
